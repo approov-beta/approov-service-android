@@ -1,0 +1,71 @@
+// The POM content Maven Central requires of every published module, applied by the library
+// (approov-service) and the Gradle plugin (approov-gradle-plugin) to all their Maven publications, the
+// plugin marker included: the project URL, the licence, the developers and the source repository. Each
+// publication sets its own name and description. verifyCentralPom (gradle/maven-central.gradle) fails the
+// build when a generated POM misses any element that Maven Central requires.
+
+// a beta release (version X.Y.Z-beta.N) names itself as one: BETA: before the name and the description of every
+// POM, and the approov-beta repository as its home. verifyCentralPom fails a beta POM without them.
+def betaRelease = project.version.toString() ==~ /\d+\.\d+\.\d+-beta\.[1-9]\d*/
+def repositoryOrg = betaRelease ? 'approov-beta' : 'approov'
+def repositoryUrl = "https://github.com/${repositoryOrg}/approov-service-android"
+
+plugins.withId('maven-publish') {
+    publishing.publications.withType(MavenPublication).configureEach {
+        pom {
+            url = repositoryUrl
+            licenses {
+                license {
+                    name = 'MIT License'
+                    url = 'https://opensource.org/licenses/MIT'
+                    distribution = 'repo'
+                }
+            }
+            developers {
+                developer {
+                    id = 'approov'
+                    name = 'Approov'
+                    email = 'support@approov.io'
+                    organization = 'Approov Ltd'
+                    organizationUrl = 'https://approov.io'
+                }
+            }
+            scm {
+                connection = "scm:git:git://github.com/${repositoryOrg}/approov-service-android.git"
+                developerConnection = "scm:git:ssh://github.com/${repositoryOrg}/approov-service-android.git"
+                url = repositoryUrl
+            }
+        }
+    }
+
+    // the name and description are set by each publication (or by gradlePlugin for the marker), so the prefix is
+    // added to the generated XML, after all of them
+    if (betaRelease) {
+        publishing.publications.withType(MavenPublication).configureEach {
+            pom.withXml { xml ->
+                xml.asNode().children().findAll { (it instanceof Node) && (localName(it) in ['name', 'description']) }.each {
+                    if (!it.text().startsWith('BETA: '))
+                        it.value = 'BETA: ' + it.text()
+                }
+            }
+        }
+    }
+
+    // the Maven Central bundle (.maven/build-bundle.sh) is written by publishing to a local file repository
+    // that -PapproovBundleRepository names; without the property there is no such repository
+    def bundleRepository = providers.gradleProperty('approovBundleRepository').orNull
+    if (bundleRepository != null) {
+        publishing.repositories {
+            maven {
+                name = 'centralBundle'
+                url = file(bundleRepository)
+            }
+        }
+    }
+}
+
+// the local name of an XML node of a generated POM, whose names carry the POM namespace
+static String localName(Node node) {
+    def name = node.name()
+    return (name instanceof groovy.namespace.QName) ? name.localPart : name.toString()
+}
