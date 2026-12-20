@@ -72,10 +72,10 @@ public class ApproovService {
     // well below the default 15 second signature expiry
     private static final long DEFAULT_STALE_PROTECTION_REFRESH_MS = 3000;
 
-    // true once any initialize has succeeded, including bypass mode with an empty account ID
+    // true once any initialize has succeeded, including bypass mode with an empty config string
     private static boolean approovServiceEnabled = false;
 
-    // true once the Approov SDK is initialized with an account ID so that requests are protected
+    // true once the Approov SDK is initialized with a config string so that requests are protected
     private static boolean approovProtectionEnabled = false;
 
     // true once the options of the bundled approov.config have been applied in this process
@@ -153,22 +153,22 @@ public class ApproovService {
     }
 
     /**
-     * Initializes the ApproovService with the Approov account ID and a comment. Every caller in the
+     * Initializes the ApproovService with the Approov config string and a comment. Every caller in the
      * process, for example native code and a React Native module, may call this and all of them drive
      * the same service state.
      * <p>
-     * A non-empty account ID is always passed to the Approov SDK with the comment unchanged and the SDK
-     * decides: the first initialization succeeds, a repeat with the same account ID and comment returns
+     * A non-empty config string is always passed to the Approov SDK with the comment unchanged and the SDK
+     * decides: the first initialization succeeds, a repeat with the same config string and comment returns
      * at once, and anything else the SDK rejects is thrown to the caller with the service state
-     * unchanged. An empty account ID enables the service in bypass mode, without Approov protection,
+     * unchanged. An empty config string enables the service in bypass mode, without Approov protection,
      * and is ignored once protection is enabled. Note that initialization never resets any
      * configuration set before or after it, and this form never reads a bundled approov.config file.
      *
      * @param context is the Application context
-     * @param config is the Approov account ID, or empty for bypass mode with no SDK initialization
+     * @param config is the Approov config string, or empty for bypass mode with no SDK initialization
      * @param comment is the comment passed to the SDK unchanged, or null for no comment
-     * @throws IllegalArgumentException if the context or account ID is null, or the SDK rejects the account ID
-     * @throws IllegalStateException if the SDK is already initialized with a different account ID or comment
+     * @throws IllegalArgumentException if the context or config string is null, or the SDK rejects the config string
+     * @throws IllegalStateException if the SDK is already initialized with a different config string or comment
      */
     public static void initialize(Context context, String config, String comment) {
         // pins-change listeners run outside this monitor, as a listener may take its adapter's lock
@@ -181,10 +181,10 @@ public class ApproovService {
 
     /**
      * Initializes the ApproovService from the approov.config file bundled in the app assets, which holds
-     * the Approov account ID and may hold a comment and configuration options. Different build variants may
+     * the Approov config string and may hold a comment and configuration options. Different build variants may
      * bundle different files through their Gradle source sets, such as src/debug/assets/approov.config.
-     * The file is a JSON object, or a 3.5.x file whose first non-blank line is the account ID. The account
-     * ID and comment are used as by initialize(context, config, comment), with an empty account ID for bypass
+     * The file is a JSON object, or a 3.5.x file whose first non-blank line is the config string. The config
+     * string and comment are used as by initialize(context, config, comment), with an empty config string for bypass
      * mode.
      * <p>
      * The options of the file are applied once per process, by the call that first enables this package,
@@ -193,7 +193,7 @@ public class ApproovService {
      * enabled. A call that finds the package already enabled applies none of them, and nothing set before
      * or after is reset. An unknown key is logged and ignored, and an option with a wrong type or value is
      * logged and skipped, so neither fails initialization. The reading of the file logs key names only; the
-     * configuration calls it makes log as they do for any caller, and the account ID, comment and
+     * configuration calls it makes log as they do for any caller, and the config string, comment and
      * development key are never logged.
      * <p>
      * A persistent configuration stored by an earlier launch with setPersistentConfiguration is applied in the
@@ -203,8 +203,8 @@ public class ApproovService {
      *
      * @param context is the Application context
      * @throws ApproovException if the file is missing, cannot be read, is not valid or has no config
-     * @throws IllegalArgumentException if the context is null, or the SDK rejects the account ID
-     * @throws IllegalStateException if the SDK is already initialized with a different account ID or comment
+     * @throws IllegalArgumentException if the context is null, or the SDK rejects the config string
+     * @throws IllegalStateException if the SDK is already initialized with a different config string or comment
      */
     public static void initialize(Context context) throws ApproovException {
         if (context == null)
@@ -318,7 +318,7 @@ public class ApproovService {
         if (config == null)
             throw new IllegalArgumentException("initialize: null config");
 
-        // an empty account ID enables bypass mode, but never downgrades active protection
+        // an empty config string enables bypass mode, but never downgrades active protection
         if (config.isEmpty()) {
             if (approovProtectionEnabled) {
                 ApproovLog.i(TAG, "initialize: empty config ignored, Approov protection already enabled");
@@ -332,7 +332,7 @@ public class ApproovService {
             return false;
         }
 
-        // forward every non-empty account ID with the comment exactly as given, so the SDK is the only
+        // forward every non-empty config string with the comment exactly as given, so the SDK is the only
         // judge of a repeat call
         boolean newlyInitialized;
         try {
@@ -447,13 +447,13 @@ public class ApproovService {
     }
 
     /**
-     * Initializes the ApproovService with the Approov account ID and no comment, so a null comment is
+     * Initializes the ApproovService with the Approov config string and no comment, so a null comment is
      * passed to the SDK.
      *
      * @param context is the Application context
-     * @param config is the Approov account ID, or empty for bypass mode with no SDK initialization
-     * @throws IllegalArgumentException if the context or account ID is null, or the SDK rejects the account ID
-     * @throws IllegalStateException if the SDK is already initialized with a different account ID or comment
+     * @param config is the Approov config string, or empty for bypass mode with no SDK initialization
+     * @throws IllegalArgumentException if the context or config string is null, or the SDK rejects the config string
+     * @throws IllegalStateException if the SDK is already initialized with a different config string or comment
      */
     public static void initialize(Context context, String config) {
         initialize(context, config, null);
@@ -465,7 +465,7 @@ public class ApproovService {
      * not changed by initialize(). Note that enabling debug logging for the ApproovService tag (with
      * "adb shell setprop log.tag.ApproovService DEBUG") raises any level other than OFF to DEBUG, so
      * the debug lines of a release build can be read. No secure string value, substituted query,
-     * message signature or account ID is ever logged.
+     * message signature or config string is ever logged.
      *
      * @param level is the logging level
      * @throws IllegalArgumentException if the level is null
@@ -522,7 +522,7 @@ public class ApproovService {
 
     /**
      * Indicates whether the ApproovService is enabled, which is true once any initialize has
-     * succeeded, including bypass mode with an empty account ID. Before that, requests pass through
+     * succeeded, including bypass mode with an empty config string. Before that, requests pass through
      * the networking adapters without Approov processing.
      *
      * @return true if the service has been enabled by a successful initialize, false otherwise
@@ -533,7 +533,7 @@ public class ApproovService {
 
     /**
      * Indicates whether Approov protection is enabled, which is true once the Approov SDK has been
-     * initialized with a non-empty account ID. It is false before initialization and in bypass mode,
+     * initialized with a non-empty config string. It is false before initialization and in bypass mode,
      * where requests pass through without Approov processing and the SDK is never called.
      *
      * @return true if the Approov SDK is initialized and requests are protected, false otherwise

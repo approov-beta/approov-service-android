@@ -1,6 +1,6 @@
 # Reference
 
-This page lists every public class and method of the Approov Package for Android (`io.approov:service.android` 3.7.0). The signatures are in Java. From Kotlin, you call the static methods the same way, for example `ApproovService.initialize(context, accountID)`. [ADVANCED.md](ADVANCED.md) explains the options that a standard integration does not need.
+This page lists every public class and method of the Approov Package for Android (`io.approov:service.android`). The signatures are in Java. From Kotlin, you call the static methods the same way, for example `ApproovService.initialize(context, config)`. [ADVANCED.md](ADVANCED.md) explains the options that a standard integration does not need.
 
 - [Error model](#error-model)
 - [ApproovService](#approovservice): [lifecycle](#lifecycle), [headers](#headers), [request configuration](#request-configuration), [logging](#setlogginglevel), [service mutator](#service-mutator), [message signing](#message-signing), [direct methods](#direct-methods), [request pipeline for adapters](#request-pipeline-for-adapters)
@@ -78,15 +78,15 @@ static void initialize(Context context, String config)
 static void initialize(Context context, String config, String comment)
 ```
 
-Initializes the package with your Approov account ID.
+Initializes the package with your Approov config string.
 
-The `config` parameter is your Approov account ID. It is the string in your onboarding email, and `approov sdk -getConfigString` prints it (the CLI calls it the SDK config string). It identifies your account to the SDK. It is not a secret. It is the same for every app in your account.
+The `config` parameter is your config string. It is in your onboarding email, and `approov sdk -getConfigString` prints it. It identifies your account to the SDK. It is not a secret. It is the same for every app in your account.
 
-The package passes every non-empty account ID to the Approov SDK, with the comment exactly as you passed it. The SDK then decides. The package does not store or compare the account ID.
+The package passes every non-empty config string to the Approov SDK, with the comment exactly as you passed it. The SDK then decides. The package does not store or compare the config string.
 
 * The first initialization succeeds.
-* For a later call with the same account ID and comment, the SDK reports that it is already initialized, and `initialize` returns immediately. So every part of your app that uses Approov may call `initialize`.
-* For a later call with a different account ID or comment, the SDK rejects the call, and `initialize` throws `IllegalStateException`. Protection stays on with the first account ID and comment.
+* For a later call with the same config string and comment, the SDK reports that it is already initialized, and `initialize` returns immediately. So every part of your app that uses Approov may call `initialize`.
+* For a later call with a different config string or comment, the SDK rejects the call, and `initialize` throws `IllegalStateException`. Protection stays on with the first config string and comment.
 
 `initialize` never resets your configuration. It changes only what `isApproovServiceEnabled` and `isApproovProtectionEnabled` report. Listeners from [`registerPinsChangeListener`](#registerpinschangelistener) run when protection is first enabled, or when the SDK reports a new initialization.
 
@@ -96,17 +96,17 @@ An empty `config` turns on bypass mode:
 
 * The package does not call the SDK.
 * Requests go out with no Approov processing. Connections are validated with OS trust only.
-* A later non-empty account ID turns on protection, if the SDK accepts it.
-* The package ignores an empty account ID after protection is on.
+* A later non-empty config string turns on protection, if the SDK accepts it.
+* The package ignores an empty config string after protection is on.
 
 The package passes the `comment` parameter to the SDK unchanged, for example `options:...` or `reinit...`. See [SDK initialization options](https://docs.approov.io/direct-sdk-integration/initialization-options/#sdk-initialization-options). The two-argument form passes `null`. The SDK treats `null` and `""` as different comments.
 
 Throws:
 
-* `IllegalArgumentException` if `context` or `config` is `null`, or if the SDK rejects the account ID.
-* `IllegalStateException` if the SDK is already initialized with a different account ID or comment.
+* `IllegalArgumentException` if `context` or `config` is `null`, or if the SDK rejects the config string.
+* `IllegalStateException` if the SDK is already initialized with a different config string or comment.
 
-The SDK's exception reaches you unchanged, and the package state stays as it was. Guard this call, as shown in the [README](README.md#initializing).
+The SDK's exception reaches you unchanged, and the package state stays as it was. To guard this call, see [Handling a failed initialize](ADVANCED.md#handling-a-failed-initialize).
 
 These two forms never read a bundled `approov.config`.
 
@@ -116,7 +116,7 @@ These two forms never read a bundled `approov.config`.
 static void initialize(Context context) throws ApproovException
 ```
 
-Reads `approov.config` from the app assets. Then it initializes the package with the `config` and `comment` of the file, exactly as `initialize(context, config, comment)` does. An empty `config` turns on bypass mode, and the call logs a `WARNING` line when it enters bypass mode. Each build variant can bundle its own file through its Gradle source set, such as `src/debug/assets/approov.config`.
+Reads `approov.config` from the app assets. [Initializing from a bundled approov.config](ADVANCED.md#initializing-from-a-bundled-approovconfig) tells when to use this form. Then it initializes the package with the `config` and `comment` of the file, exactly as `initialize(context, config, comment)` does. An empty `config` turns on bypass mode, and the call logs a `WARNING` line when it enters bypass mode. Each build variant can bundle its own file through its Gradle source set, such as `src/debug/assets/approov.config`.
 
 The file is a JSON object in UTF-8.
 
@@ -149,7 +149,7 @@ The package applies the settings once per process. The file-form call that appli
 
 This is true even when another Approov package already initialized the SDK.
 
-* The package applies the settings after the SDK accepts the account ID. It applies them before the package reports itself enabled, and before any other `initialize` returns.
+* The package applies the settings after the SDK accepts the config string. It applies them before the package reports itself enabled, and before any other `initialize` returns.
 * `logLevel` is applied first and `bindingHeader` last.
 * A call that finds the package already enabled applies nothing. The explicit forms also apply nothing.
 * Nothing is reset. A key that the file does not have keeps its default, or the value your app set.
@@ -167,13 +167,13 @@ Value rules:
 * In an array or in the `substitutionHeaders` object, the package skips a bad element and applies the others. An empty array or object adds nothing.
 * An empty `prefix` is no prefix. The package passes an empty `comment` to the SDK as an empty comment.
 
-When the package reads and applies the file, it logs key names only, never values. The configuration calls that it makes log as they do for any caller, at `DEBUG`. No line at any level contains the account ID, the comment or the development key.
+When the package reads and applies the file, it logs key names only, never values. The configuration calls that it makes log as they do for any caller, at `DEBUG`. No line at any level contains the config string, the comment or the development key.
 
 Throws:
 
 * `ApproovException` if the file is missing, cannot be read, is not valid or has no `config`. The message names the cause, never the content. The package initializes and applies nothing.
-* `IllegalArgumentException` if `context` is `null` or the SDK rejects the account ID, as for `initialize(context, config, comment)`. The package applies nothing.
-* `IllegalStateException` if the SDK is already initialized with a different account ID or comment, as for `initialize(context, config, comment)`. The package applies nothing.
+* `IllegalArgumentException` if `context` is `null` or the SDK rejects the config string, as for `initialize(context, config, comment)`. The package applies nothing.
+* `IllegalStateException` if the SDK is already initialized with a different config string or comment, as for `initialize(context, config, comment)`. The package applies nothing.
 
 #### setPersistentConfiguration
 
@@ -268,7 +268,7 @@ Returns whether the package is enabled. It returns `true` after a call to `initi
 static boolean isApproovProtectionEnabled()
 ```
 
-Returns whether requests are protected. It returns `true` after the Approov SDK is initialized with a non-empty account ID. It returns `false` before initialization and in bypass mode.
+Returns whether requests are protected. It returns `true` after the Approov SDK is initialized with a non-empty config string. It returns `false` before initialization and in bypass mode.
 
 After a successful `initialize`, check `isApproovServiceEnabled()` and then this method. At that point, this method is `false` only in deliberate bypass mode.
 
@@ -290,7 +290,7 @@ Debug lines include the loggable token, with its request URL. The claims of the 
 
 Support can read the debug lines of a release build without a new build. To turn on debug logging for the `ApproovService` tag, use `adb shell setprop log.tag.ApproovService DEBUG`. This raises any level except `OFF` to `DEBUG`, for every tag of the package. The property never overrides `OFF`.
 
-No line at any level contains a secure string value, a substituted query, a message signature or the account ID.
+No line at any level contains a secure string value, a substituted query, a message signature or the config string.
 
 These events are logged at `DEBUG` only:
 

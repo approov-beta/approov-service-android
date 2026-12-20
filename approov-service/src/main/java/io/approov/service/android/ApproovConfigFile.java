@@ -42,11 +42,11 @@ import java.util.regex.PatternSyntaxException;
 
 /**
  * ApproovConfigFile holds what the approov.config file bundled in the app assets gives initialize: the
- * account ID, the comment and the options to apply, each applied through the public setter named by its
- * key. The file is a JSON object, or a 3.5.x file whose first non-blank line is the account ID and which
+ * config string, the comment and the options to apply, each applied through the public setter named by its
+ * key. The file is a JSON object, or a 3.5.x file whose first non-blank line is the config string and which
  * carries no options. A persistent configuration stored by the app may replace the options of the file key
  * by key. Reading it never logs anything: the problems found are kept as lines naming keys only, so that
- * neither the account ID nor any other value of the file reaches the log.
+ * neither the config string nor any other value of the file reaches the log.
  */
 final class ApproovConfigFile {
     // the name of the file in the app assets
@@ -165,7 +165,7 @@ final class ApproovConfigFile {
     // the line about a persistent configuration deleted instead of applied, logged with the options, or null
     private ApproovPersistentConfiguration.Notice persistentNotice;
 
-    // the account ID, empty for bypass mode
+    // the config string, empty for bypass mode
     private final String config;
 
     // the comment passed to the SDK, or null for none
@@ -180,7 +180,7 @@ final class ApproovConfigFile {
     // the lines about unknown keys and skipped values, in the order they are found
     private final List<Diagnostic> diagnostics = new ArrayList<>();
 
-    // a 3.5.x file: the account ID only
+    // a 3.5.x file: the config string only
     private ApproovConfigFile(String config) {
         this.root = new LinkedHashMap<>();
         this.root.put(CONFIG, config);
@@ -199,7 +199,7 @@ final class ApproovConfigFile {
         this.root = root;
         this.persistentKeys = persistentKeys;
 
-        // the account ID is required, so a missing or wrong config fails the whole file
+        // the config string is required, so a missing or wrong config fails the whole file
         Object value = root.get(CONFIG);
         if ((value == null) || (value == JSON_NULL))
             throw new ApproovException(ASSET_NAME + " no config");
@@ -295,7 +295,7 @@ final class ApproovConfigFile {
 
     /**
      * Parses the content of the file. Content whose first character other than whitespace is not "{" is a
-     * 3.5.x file, whose first non-blank line is the account ID. A 3.5.x account ID is never valid JSON on its
+     * 3.5.x file, whose first non-blank line is the config string. A 3.5.x config string is never valid JSON on its
      * own and never holds "{" or a quote, so content starting with "[", content that is a JSON string,
      * number, true, false or null, and a line holding "{" or a quote are rejected instead.
      *
@@ -321,7 +321,7 @@ final class ApproovConfigFile {
         if (first == '[')
             throw new ApproovException(ASSET_NAME + " not a JSON object");
 
-        // a top-level JSON scalar is not a 3.5.x account ID, which starts with "#" or is a JWT
+        // a top-level JSON scalar is not a 3.5.x config string, which starts with "#" or is a JWT
         try {
             new Json(text).check();
             throw new ApproovException(ASSET_NAME + " not a JSON object");
@@ -331,7 +331,7 @@ final class ApproovConfigFile {
             // not JSON, so a 3.5.x file
         }
 
-        // a 3.5.x file holds the account ID on its first non-blank line and no options
+        // a 3.5.x file holds the config string on its first non-blank line and no options
         int end = start;
         while ((end < text.length()) && !isLineBreak(text.charAt(end)))
             end++;
@@ -339,7 +339,7 @@ final class ApproovConfigFile {
             end--;
         String line = text.substring(start, end);
 
-        // an account ID never holds "{" or a quote, so such a line is broken JSON, for example behind an
+        // a config string never holds "{" or a quote, so such a line is broken JSON, for example behind an
         // invisible character, and is never passed to the SDK
         if ((line.indexOf('{') >= 0) || (line.indexOf('"') >= 0))
             throw new ApproovException(ASSET_NAME + " not valid JSON");
@@ -491,7 +491,7 @@ final class ApproovConfigFile {
     /**
      * Gets the file with the options of a persistent configuration in place of its own: each key of the
      * persistent configuration replaces the whole value of the same key in the file, so an object or a list
-     * replaces the bundled one rather than adding to it. The account ID, comment and development key always
+     * replaces the bundled one rather than adding to it. The config string, comment and development key always
      * come from the file.
      *
      * @param options are the options of the persistent configuration
@@ -517,7 +517,7 @@ final class ApproovConfigFile {
     /**
      * Parses the options of a persistent configuration, checking them as strictly as the file: the content must
      * be one valid JSON object nested no deeper than MAX_PERSISTENT_DEPTH, so that its record can be read back, it
-     * may not hold the account ID, comment or development key, and every known key
+     * may not hold the config string, comment or development key, and every known key
      * must have a value its setter accepts, also against the bundled file. An unknown key is accepted. Error
      * messages name keys only, never values.
      *
@@ -545,7 +545,7 @@ final class ApproovConfigFile {
                 throw new ApproovException(key + ": not allowed");
         }
 
-        // each known key is checked as the file form checks it, with an account ID only to satisfy the parser
+        // each known key is checked as the file form checks it, with a config string only to satisfy the parser
         Map<String, Object> root = new LinkedHashMap<>(options);
         root.put(CONFIG, "");
         ApproovConfigFile file = new ApproovConfigFile(root);

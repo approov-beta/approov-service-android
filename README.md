@@ -10,7 +10,7 @@
 
 This package is the client API of [Approov](https://www.approov.io) for Android apps. It works with OkHttp (and Retrofit or Ktor on OkHttp), `HttpsURLConnection`, Volley, gRPC and Cronet, including react-native-nitro-fetch.
 
-After you initialize it with your account ID, each request that your app sends to a protected domain carries an Approov token and message signatures. The token is a signed JWT. It shows that the request came from a genuine, unmodified copy of your app on a device that passed Approov's checks. Your backend checks it to decide whether to accept the request.
+Initialize it with your Approov config string. Then each request that your app sends to a protected domain carries an Approov token and message signatures. The token is a signed JWT. It shows that the request came from a genuine, unmodified copy of your app on a device that passed Approov's checks. Your backend checks it to decide whether to accept the request.
 
 The package also validates the TLS connection to each protected domain. It uses the certificate public keys configured for the domain, or else the [Managed Trust Roots](https://docs.approov.io/security-configuration/dynamic-pinning/#managed-trust-roots) that Approov maintains for your account.
 
@@ -18,14 +18,14 @@ The package also validates the TLS connection to each protected domain. It uses 
 
 You need:
 
-* an Approov account, trial or paid, and its [account ID](#your-account-id)
+* an Approov account, trial or paid, and its [config string](#your-config-string)
 * your API domains [added to Approov](https://docs.approov.io/getting-started/add-api-domains/). These are your protected domains.
 
 Then:
 
-1. [Add the dependency](#adding-the-dependency).
-2. [Initialize](#initializing) `ApproovService` with your account ID.
-3. [Make your requests](#making-requests) through the package.
+1. [Add the dependency and the Gradle plugin](#adding-the-dependency).
+2. [Initialize](#initializing) `ApproovService` with your config string.
+3. [Make your requests](#making-requests) as you do now. The Gradle plugin protects them.
 4. [Look in the debug log](ADVANCED.md#diagnostics) to see that each request carries a token.
 5. [Register your app and check tokens on your backend](#next-steps). Until your backend checks the token, your API is not protected.
 
@@ -33,15 +33,27 @@ Optional features are in [ADVANCED.md](ADVANCED.md). Every public class and meth
 
 ## ADDING THE DEPENDENCY
 
-Make sure that `mavenCentral()` is in your repositories. Then add the package to the dependencies of your app module:
+Add the package to the dependencies of your app module, and apply the `io.approov.gradle` plugin after `com.android.application`. The plugin protects the networking clients that your app builds. The plugin is on Maven Central, not on the Gradle Plugin Portal, so add `mavenCentral()` to `pluginManagement` and to your repositories:
 
 ```groovy
+// settings.gradle
+pluginManagement {
+    repositories { mavenCentral(); google(); gradlePluginPortal() }
+}
+
+// app/build.gradle
+plugins {
+    id 'com.android.application'
+    id 'io.approov.gradle' version '3.7.2-beta.1'
+}
 dependencies {
-    implementation("io.approov:service.android:3.7.1-beta.1")
+    implementation 'io.approov:service.android:3.7.2-beta.1'
 }
 ```
 
-It replaces the per-stack packages `io.approov:service.okhttp`, `io.approov:service.httpsurlconn`, `io.approov:service.volley` and `io.approov:service.grpc`.
+The plugin and the library must have the same version, or the build fails. The plugin needs Android Gradle Plugin 8.6 or later (React Native 0.76 and later), and JDK 17 or later to run the build. The [plugin README](approov-gradle-plugin/README.md) shows the `buildscript` form.
+
+The package replaces the per-stack packages `io.approov:service.okhttp`, `io.approov:service.httpsurlconn`, `io.approov:service.volley` and `io.approov:service.grpc`.
 
 The package supports Android 6.0 (API level 23) and later. Add these permissions to your app manifest:
 
@@ -68,126 +80,31 @@ The Approov SDK makes its own calls with OkHttp, so the package brings OkHttp 5.
 
 Volley, gRPC and Cronet come from your app, at the versions it declares.
 
-### The Gradle plugin
-
-The optional Gradle plugin `io.approov.gradle` protects the clients that your code builds, with no source changes, and the Cronet engines of react-native-nitro-fetch.
-
-The plugin is on Maven Central, not on the Gradle Plugin Portal. Add `mavenCentral()` to `pluginManagement`, and apply the plugin after `com.android.application`:
-
-```groovy
-// settings.gradle
-pluginManagement {
-    repositories { mavenCentral(); google(); gradlePluginPortal() }
-}
-
-// app/build.gradle
-plugins {
-    id 'com.android.application'
-    id 'io.approov.gradle' version '3.7.1-beta.1'
-}
-dependencies {
-    implementation 'io.approov:service.android:3.7.1-beta.1'
-}
-```
-
-The plugin and the library must have the same version, or the build fails. The plugin needs Android Gradle Plugin 8.6 or later (React Native 0.76 and later). The [plugin README](approov-gradle-plugin/README.md) shows the `buildscript` form.
-
 ## INITIALIZING
 
-Initialize `ApproovService` once, in the `onCreate` method of your `Application` class, before the first request. A request sent before `initialize` goes out without Approov protection.
+Initialize `ApproovService` once, in the `onCreate` method of your `Application` class:
 
 ```kotlin
-import android.app.Application
-import android.util.Log
-import io.approov.service.android.ApproovException
-import io.approov.service.android.ApproovService
-import java.util.UUID
-
-class YourApp : Application() {
-    override fun onCreate() {
-        super.onCreate()
-        // your own correlation ID for this app session; not an Approov value
-        val sessionId = UUID.randomUUID().toString()
-        try {
-            // your Approov account ID, from your onboarding email or "approov sdk -getConfigString"
-            ApproovService.initialize(applicationContext, "<your-approov-account-id>")
-        } catch (e: RuntimeException) {
-            // the value did not arrive as a complete account ID: continue without Approov
-            // protection rather than not at all; your backend remains the enforcement point
-            Log.e("YourApp", "Approov account ID rejected (session $sessionId); starting in bypass mode", e)
-            ApproovService.initialize(applicationContext, "")
-        }
-        // then configure, straight after initialize and before the app issues protected
-        // requests; only the settings your app uses, for example:
-        // ApproovService.setTokenHeader("Authorization", "Bearer ")
-        // ApproovService.addSubstitutionHeader("Api-Key", null)
-        if (ApproovService.isApproovServiceEnabled() && ApproovService.isApproovProtectionEnabled()) {
-            try {
-                Log.i("YourApp", "Approov active: deviceID=${ApproovService.getDeviceID()} session=$sessionId")
-            } catch (e: ApproovException) {
-                Log.w("YourApp", "Approov device ID not available (session $sessionId)", e)
-            }
-        } else {
-            Log.w("YourApp", "Approov bypass mode (session $sessionId): requests are sent without Approov protection")
-        }
-    }
-}
+// your Approov config string, from your onboarding email or "approov sdk -getConfigString"
+ApproovService.initialize(applicationContext, "<your-approov-config-string>")
+// configuration calls go here, for example ApproovService.setTokenHeader("Authorization", "Bearer ")
 ```
 
 <details>
 <summary>Java</summary>
 
 ```java
-import android.app.Application;
-import android.util.Log;
-import io.approov.service.android.ApproovException;
-import io.approov.service.android.ApproovService;
-import java.util.UUID;
-
-public class YourApp extends Application {
-    @Override
-    public void onCreate() {
-        super.onCreate();
-        // your own correlation ID for this app session; not an Approov value
-        String sessionId = UUID.randomUUID().toString();
-        try {
-            // your Approov account ID, from your onboarding email or "approov sdk -getConfigString"
-            ApproovService.initialize(getApplicationContext(), "<your-approov-account-id>");
-        } catch (RuntimeException e) {
-            // the value did not arrive as a complete account ID: continue without Approov
-            // protection rather than not at all; your backend remains the enforcement point
-            Log.e("YourApp", "Approov account ID rejected (session " + sessionId + "); starting in bypass mode", e);
-            ApproovService.initialize(getApplicationContext(), "");
-        }
-        // then configure, straight after initialize and before the app issues protected
-        // requests; only the settings your app uses, for example:
-        // ApproovService.setTokenHeader("Authorization", "Bearer ");
-        // ApproovService.addSubstitutionHeader("Api-Key", null);
-        if (ApproovService.isApproovServiceEnabled() && ApproovService.isApproovProtectionEnabled()) {
-            try {
-                Log.i("YourApp", "Approov active: deviceID=" + ApproovService.getDeviceID() + " session=" + sessionId);
-            } catch (ApproovException e) {
-                Log.w("YourApp", "Approov device ID not available (session " + sessionId + ")", e);
-            }
-        } else {
-            Log.w("YourApp", "Approov bypass mode (session " + sessionId + "): requests are sent without Approov protection");
-        }
-    }
-}
+ApproovService.initialize(getApplicationContext(), "<your-approov-config-string>");
 ```
 </details>
 
-About this example:
+A request that your app sends before `initialize` goes out without Approov protection. Make your configuration calls straight after `initialize`, because a setting applies only to requests that the package processes after the call (see [initialize, then configure](ADVANCED.md#initialize-then-configure)).
 
-* `initialize` throws when the SDK rejects the call:
-  * `IllegalArgumentException` if the value is not a complete, unaltered account ID. The `catch` block then starts the package in [bypass mode](ADVANCED.md#bypass-initialization), which sends requests without Approov protection.
-  * `IllegalStateException` if the SDK is already initialized with a different account ID or comment, for example by an earlier `initialize` call. When protection is already on, the package ignores the empty account ID in the `catch` block, so protection stays on. Otherwise the `catch` block starts bypass mode.
-* Logging the device ID is optional. Approov knows an installation only by its device ID, so log it next to an identifier of your own.
-* A setting applies only to requests that the package processes after the call. See [initialize, then configure](ADVANCED.md#initialize-then-configure).
+If the config string is damaged, `initialize` throws `IllegalArgumentException`, and the app crashes at startup unless you catch it. See [Handling a failed initialize](ADVANCED.md#handling-a-failed-initialize).
 
-### Your account ID
+### Your config string
 
-Your account ID is in your onboarding email. You can also get it at any time from the Approov CLI, which calls it the SDK config string:
+Your config string is in your onboarding email. You can also get it at any time from the Approov CLI:
 
 ```sh
 approov sdk -getConfigString
@@ -195,109 +112,19 @@ approov sdk -getConfigString
 
 It looks like `#your-account#p6nZ...=`. It is the same for every app in your account, and it is not a secret. The whole value must reach the app unchanged, including its punctuation.
 
-### From a bundled approov.config
-
-You can also put the account ID and optional settings in an `approov.config` file in your app's assets, and call `ApproovService.initialize(applicationContext)`. This call also throws `ApproovException` if the file is missing or not valid:
-
-```kotlin
-try {
-    ApproovService.initialize(applicationContext)
-} catch (e: Exception) {
-    Log.e("YourApp", "Approov initialization failed; starting in bypass mode", e)
-    ApproovService.initialize(applicationContext, "")
-}
-```
-
-The file is a JSON object. `config` holds your account ID. Each other key is named after the configuration call that it makes:
-
-```json
-{
-  "config": "<your-approov-account-id>",
-  "tokenHeader": {"name": "Authorization", "prefix": "Bearer "},
-  "exclusionURLRegexes": ["^https://health\\.example\\.com/"]
-}
-```
-
-The package applies these settings before your app's first request. [REFERENCE.md](REFERENCE.md#initialize-from-approovconfig) lists every key. A build variant can have its own file, for example `src/debug/assets/approov.config`. Put a `devKey` only in a debug variant's file.
-
 ## MAKING REQUESTS
 
-You can protect requests in two ways:
+Build your clients as you do now. The Gradle plugin protects them at build time. It rewrites these call sites, so that the objects they make are protected:
 
-* Use the networking objects that the package gives you, shown below for each stack.
-* Apply the [Gradle plugin](ADVANCED.md#the-gradle-plugin) and build them as you do now. It does not change a client built another way, such as `new OkHttpClient()` or a library's own client. The weave report, `build/outputs/approov/weave-<variant>.txt`, warns about each site that it could not protect.
+* `OkHttpClient.Builder.build()`. Retrofit and Ktor on OkHttp are protected when you give them that client.
+* `URL.openConnection()`, for `HttpsURLConnection`
+* `Volley.newRequestQueue(context)`, the single-argument form
+* `new CronetEngine.Builder(context)` and `provider.createBuilder()`, also in react-native-nitro-fetch. Cronet needs a native provider (see [Cronet](ADVANCED.md#cronet)).
+* in a React Native app, React Native's own networking, which includes `fetch` and `XMLHttpRequest`
 
-### OkHttp, Retrofit and Ktor on OkHttp
+The plugin does not protect `new OkHttpClient()`, `URL.openStream()`, Retrofit without `client(...)`, gRPC, or a client that a library builds, other than the React Native and react-native-nitro-fetch cases above. Nothing detects an unprotected client at runtime. So after each build, read the weave report, `build/outputs/approov/weave-<variant>.txt`. It warns about each site that the plugin could not protect. [The Gradle plugin](ADVANCED.md#the-gradle-plugin) has the details.
 
-```kotlin
-val client = ApproovOkHttp.getOkHttpClient()
-
-// with your own settings: set the builder before getting the client
-ApproovOkHttp.setOkHttpClientBuilder(OkHttpClient.Builder().connectTimeout(5, TimeUnit.SECONDS))
-val customClient = ApproovOkHttp.getOkHttpClient()
-
-// or protect a builder whose clients you manage yourself
-val ownClient = ApproovOkHttp.protect(OkHttpClient.Builder()).build()
-
-val retrofit = Retrofit.Builder().baseUrl("https://api.example.com/").client(ApproovOkHttp.getOkHttpClient()).build()
-```
-
-### HttpsURLConnection
-
-With the Gradle plugin, `URL.openConnection()` needs no change. Otherwise, continue with the connection that `addApproovToConnection` returns:
-
-```kotlin
-var connection = URL("https://api.example.com/v1/items").openConnection() as HttpsURLConnection
-connection = ApproovUrlConnection.addApproovToConnection(connection)
-connection.setRequestProperty("Accept", "application/json")
-```
-
-### Volley
-
-```kotlin
-val queue = Volley.newRequestQueue(context, ApproovVolley.getBaseHttpStack())
-```
-
-### gRPC
-
-```kotlin
-val channel = ApproovChannelBuilder.forAddress("grpc.example.com", 443).build()
-val protectedChannel = ClientInterceptors.intercept(channel, ApproovClientInterceptor(channel))
-```
-
-### Cronet
-
-Use this in place of `CronetEngine.Builder(context)` or `provider.createBuilder()`:
-
-```kotlin
-val engine = ApproovCronet.newBuilder(context).enableHttp2(true).enableQuic(true).build()
-```
-
-Cronet needs a native provider, such as `org.chromium.net:cronet-embedded`. See [Cronet](ADVANCED.md#cronet).
-
-### react-native-nitro-fetch
-
-Apply the Gradle plugin in `android/app/build.gradle`, and initialize natively in `Application.onCreate`. The plugin protects the Cronet engines that nitro-fetch builds.
-
-<details>
-<summary>Java</summary>
-
-```java
-OkHttpClient client = ApproovOkHttp.getOkHttpClient();
-ApproovOkHttp.setOkHttpClientBuilder(new OkHttpClient.Builder().connectTimeout(5, TimeUnit.SECONDS));
-OkHttpClient custom = ApproovOkHttp.protect(new OkHttpClient.Builder()).build();
-
-HttpsURLConnection connection = (HttpsURLConnection) new URL("https://api.example.com/v1/items").openConnection();
-connection = ApproovUrlConnection.addApproovToConnection(connection);
-
-RequestQueue queue = Volley.newRequestQueue(context, ApproovVolley.getBaseHttpStack());
-
-ManagedChannel channel = ApproovChannelBuilder.forAddress("grpc.example.com", 443).build();
-Channel protectedChannel = ClientInterceptors.intercept(channel, new ApproovClientInterceptor(channel));
-
-CronetEngine engine = ApproovCronet.newBuilder(context).enableHttp2(true).enableQuic(true).build();
-```
-</details>
+A gRPC channel always needs protection by hand, and so does a client that the plugin cannot reach. See [Protecting a client by hand](ADVANCED.md#protecting-a-client-by-hand).
 
 ### What each request carries
 
@@ -317,7 +144,8 @@ If the app cannot get a token, for example with no network, the request still go
 * [Service mutators](ADVANCED.md#service-mutators). `ApproovServiceMutator.CLOSE_FAILURE`, or a mutator of your own, fails a request in the app when the token fetch fails.
 * [Message signing](ADVANCED.md#message-signing). Choose the signatures and what they cover, or call `ApproovService.disableMessageSigning()`.
 * [Header names](ADVANCED.md#header-names), [secure strings](ADVANCED.md#secure-strings), [token binding](ADVANCED.md#token-binding) and [excluded URLs](ADVANCED.md#excluding-urls)
-* [Networking stacks](ADVANCED.md#networking-stacks) and [diagnostics](ADVANCED.md#diagnostics)
+* [Handling a failed initialize](ADVANCED.md#handling-a-failed-initialize) and [initializing from a bundled approov.config](ADVANCED.md#initializing-from-a-bundled-approovconfig)
+* [Networking stacks](ADVANCED.md#networking-stacks), [protecting a client by hand](ADVANCED.md#protecting-a-client-by-hand) and [diagnostics](ADVANCED.md#diagnostics)
 
 ## NEXT STEPS
 
