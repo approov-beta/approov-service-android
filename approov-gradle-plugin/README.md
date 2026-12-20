@@ -2,7 +2,7 @@
 
 The plugin protects your app's OkHttp clients, `HttpsURLConnection`, Volley queues and Cronet engines with Approov at build time, including the Cronet engines of react-native-nitro-fetch. With no source changes, a plain `OkHttpClient` or `CronetEngine` sends an Approov token, message signatures and connection validation.
 
-The plugin is an optional front end for [`io.approov:service.android`](../README.md). It only weaves: it does not initialize or configure `ApproovService`. Your app still initializes `ApproovService` once, then configures it.
+The plugin is the standard way to make requests with [`io.approov:service.android`](../README.md). It only weaves: it does not initialize or configure `ApproovService`. Your app still initializes `ApproovService` once, then configures it.
 
 ## Requirements
 
@@ -21,9 +21,9 @@ pluginManagement { repositories { mavenCentral(); google() } }
 // app build.gradle: plugins {} form
 plugins {
     id 'com.android.application'
-    id 'io.approov.gradle' version '3.7.1-beta.1'
+    id 'io.approov.gradle' version '3.7.2-beta.1'
 }
-dependencies { implementation 'io.approov:service.android:3.7.1-beta.1' }
+dependencies { implementation 'io.approov:service.android:3.7.2-beta.1' }
 ```
 
 The `buildscript` form, for example in a project that React Native or Expo generated:
@@ -32,7 +32,7 @@ The `buildscript` form, for example in a project that React Native or Expo gener
 // android/build.gradle
 buildscript {
     repositories { mavenCentral(); google() }
-    dependencies { classpath 'io.approov:service.android-gradle-plugin:3.7.1-beta.1' }
+    dependencies { classpath 'io.approov:service.android-gradle-plugin:3.7.2-beta.1' }
 }
 
 // android/app/build.gradle
@@ -43,8 +43,8 @@ apply plugin: 'io.approov.gradle'
 Then initialize in `Application.onCreate()`, as the [package README](../README.md#initializing) shows, and build your clients as usual:
 
 ```java
-// your Approov account ID, from your onboarding email or "approov sdk -getConfigString"
-ApproovService.initialize(context, "<your-approov-account-id>");
+// your Approov config string, from your onboarding email or "approov sdk -getConfigString"
+ApproovService.initialize(context, "<your-approov-config-string>");
 // then configure, straight after initialize and before protected requests
 
 // no Approov networking code: the plugin wires this up
@@ -67,7 +67,7 @@ At compile time, the plugin redirects supported networking call sites, and metho
 
 The plugin weaves OkHttp, `HttpsURLConnection` and Volley in `PROJECT` scope, which is the classes of the application module. It never weaves the Approov SDK, the package itself, OkHttp, Okio or Kotlin internals. Woven code is never rewritten two times, and an explicit adapter call on a woven object does not protect it again.
 
-These are not woven, so they are not protected unless your code uses the adapter APIs of the package:
+These are not woven, so they are not protected unless your code uses the adapter APIs of the package (see [Protecting a client by hand](../ADVANCED.md#protecting-a-client-by-hand)):
 
 - `new OkHttpClient()`, `OkHttpClient::new` and other constructor references
 - `URL.openStream()`

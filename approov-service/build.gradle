@@ -37,7 +37,7 @@ if (!okhttp5Tests) {
     }
 }
 
-// The Approov account ID, development key and test hosts for the
+// The Approov config string, development key and test hosts for the
 // instrumented real-SDK tests come from the git-ignored approov.properties (see
 // approov.properties.example).
 // They are written into an asset of the androidTest APK only, never into the
@@ -431,11 +431,11 @@ tasks.register('verifyReleaseAar') {
             }
             assert found == required: "release AAR missing entry points: ${required - found}"
 
-            // The Approov account ID and development key of the instrumented tests
+            // The Approov config string and development key of the instrumented tests
             // must never reach the published library: a dev key in a customer APK
             // forces attestation to pass. No entry may carry the BuildConfig fields
             // that once held them, any credential value from approov.properties, or
-            // anything shaped like an account ID ("#account#...").
+            // anything shaped like a config string ("#account#...").
             def leaks = []
             def credentialValues = []
             def credentials = rootProject.file('approov.properties')
@@ -458,7 +458,7 @@ tasks.register('verifyReleaseAar') {
                     if (text.contains(it)) leaks.add("${where} contains a credential value from approov.properties")
                 }
                 if (where.endsWith('.class') && (text =~ accountIdShape).find())
-                    leaks.add("${where} contains a string shaped like an Approov account ID")
+                    leaks.add("${where} contains a string shaped like an Approov config string")
             }
             aar.entries().each { entry ->
                 if (entry.isDirectory()) return
