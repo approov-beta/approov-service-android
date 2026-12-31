@@ -649,7 +649,7 @@ CronetEngine engine = ApproovCronet.newBuilder(context).enableHttp2(true).enable
 
 ## R8 and packaging
 
-The AAR ships its consumer R8 rules, so a minified app needs no Approov rules of its own. Volley, gRPC and Cronet are `compileOnly`. The BOM alignment of your OkHttp artifacts depends on the Gradle module metadata, which Maven Central supplies next to the POM. The package bundles Google Tink under `io.approov.util.universal`, so it cannot conflict with the Tink of your app.
+The AAR ships its consumer R8 rules, so a minified app needs no Approov rules of its own. Volley, gRPC and Cronet are `compileOnly`. The BOM alignment of your OkHttp artifacts depends on the Gradle module metadata, which the Approov Maven repository supplies next to the POM. The package bundles Google Tink under `io.approov.util.universal`, so it cannot conflict with the Tink of your app.
 
 ## Diagnostics
 

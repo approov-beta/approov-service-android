@@ -4,7 +4,7 @@
 
 ![Java](https://img.shields.io/badge/Java-8%2B-007396?logo=openjdk&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-minSdk%2023-3DDC84?logo=android&logoColor=white)
-![Maven Central](https://img.shields.io/maven-central/v/io.approov/service.android?logo=apachemaven&logoColor=white&label=Maven%20Central)
+![Maven](https://img.shields.io/maven-metadata/v?metadataUrl=https%3A%2F%2Fmaven.approov.io%2Fio%2Fapproov%2Fservice.android%2Fmaven-metadata.xml&logo=apachemaven&logoColor=white&label=Maven)
 ![Approov SDK](https://img.shields.io/badge/Approov%20SDK-3.7.0-0a7bbb)
 ![Message Signing](https://img.shields.io/badge/Message%20Signing-RFC%209421-1f6feb)
 
@@ -33,12 +33,30 @@ Optional features are in [ADVANCED.md](ADVANCED.md). Every public class and meth
 
 ## ADDING THE DEPENDENCY
 
-Add the package to the dependencies of your app module, and apply the `io.approov.gradle` plugin after `com.android.application`. The plugin protects the networking clients that your app builds. The plugin is on Maven Central, not on the Gradle Plugin Portal, so add `mavenCentral()` to `pluginManagement` and to your repositories:
+Add the package to the dependencies of your app module, and apply the `io.approov.gradle` plugin after `com.android.application`. The plugin protects the networking clients that your app builds. The package, the plugin and the Approov SDK are in the Approov Maven repository, not on Maven Central or the Gradle Plugin Portal. Add the Approov repository to `pluginManagement` and to your repositories:
 
 ```groovy
 // settings.gradle
 pluginManagement {
-    repositories { mavenCentral(); google(); gradlePluginPortal() }
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+        maven {
+            url = uri("https://maven.approov.io")
+            content { includeGroupByRegex("io\\.approov.*") }
+        }
+    }
+}
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven {
+            url = uri("https://maven.approov.io")
+            content { includeGroupByRegex("io\\.approov.*") }
+        }
+    }
 }
 
 // app/build.gradle
